@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sopa de Letras - Matemáticas Básicas</title>
+    <style>
+        :root {
+            --primary-bg: #f4f7f6;
+            --cell-bg: #ffffff;
+            --cell-border: #dcdcdc;
+            --cell-selected: #a8d5ff;
+            --cell-found: #ffe066;
+            --text-color: #333;
+            --word-default: #2e7d32; /* Verde */
+            --word-found: #d32f2f;   /* Rojo */
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--primary-bg);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+            touch-action: none; /* Previene scroll al jugar en móviles */
+        }
+
+        h1 {
+            margin-top: 0;
+            text-align: center;
+            font-size: 1.8rem;
+        }
+
+        #timer-container {
+            font-size: 1.5rem;
+            font-weight: bold;
+            background-color: #333;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            max-width: 100%;
+        }
+
+        @media (min-width: 768px) {
+            #game-container {
+                flex-direction: row;
+                align-items: flex-start;
+            }
+        }
+
+        #grid {
+            display: grid;
+            gap: 2px;
+            background-color: var(--cell-border);
+            padding: 2px;
+            border-radius: 4px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            user-select: none;
+        }
+
+        .cell {
+            background-color: var(--cell-bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            cursor: pointer;
+            width: 35px;
+            height: 35px;
+            text-transform: uppercase;
+            transition: background-color 0.1s;
+        }
+
+        @media (max-width: 480px) {
+            .cell {
+                width: 25px;
+                height: 25px;
+                font-size: 0.9rem;
+            }
+        }
+
+        .cell.selected { background-color: var(--cell-selected); }
+        .cell.found { background-color: var(--cell-found); }
+
+        #word-list {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            min-width: 200px;
+        }
+
+        #word-list h3 { margin-top: 0; }
+
+        ul {
+            list-style-type: none;
+            padding: 0;
+            margin: 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            flex-direction: column;
+        }
+
+        li {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: var(--word-default); /* Verde por defecto */
+            transition: all 0.3s ease;
+        }
+
+        li.found {
+            color: var(--word-found); /* Rojo cuando se encuentra */
+            text-decoration: line-through;
+        }
+
+        #overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 1000;
+            visibility: hidden;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        #overlay.active {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        #overlay h2 { font-size: 3rem; margin-bottom: 10px; }
+        
+        button {
+            padding: 10px 20px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            background-color: #2e7d32;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            margin-top: 20px;
+        }
+        
+        button:hover { background-color: #1b5e20; }
+    </style>
+</head>
+<body>
+
+    <h1>Sopa de Letras: Matemáticas</h1>
+    
+    <div id="timer-container">05:00</div>
+
+    <div id="game-container">
+        <div id="grid"></div>
+        <div id="word-list">
+            <h3>Palabras a buscar:</h3>
+            <ul id="words"></ul>
+        </div>
+    </div>
+
+    <div id="overlay">
+        <h2 id="end-message">¡Tiempo agotado!</h2>
+        <button onclick="startGame()">Jugar de nuevo</button>
+    </div>
+
+    <script>
+        const words = ["SUMA", "RESTA", "FRACCION", "DECIMAL", "ALGEBRA", "ECUACION", "NUMERO", "ANGULO", "CALCULO", "VERTICE"];
+        const gridSize = 12;
+        let grid = [];
+        let timer;
+        let timeLeft = 300; // 5 minutos
+        let wordsFound = 0;
+        let isSelecting = false;
+        let startCell = null;
+        let selectedCells = [];
+        let placedWordsCoordinates = [];
+
+        // Direcciones para nivel intermedio (horizontal, vertical, diagonal, al revés)
+        const directions = [
+            [0, 1], [1, 0], [1, 1], [-1, 1], // Normales
+            [0, -1], [-1, 0], [-1, -1], [1, -1] // Al revés
+        ];
+
+        function startGame() {
+            clearInterval(timer);
+            timeLeft = 300;
+            wordsFound = 0;
+            document.getElementById('overlay').classList.remove('active');
+            updateTimerDisplay();
+            initGrid();
+            renderGrid();
+            renderWordList();
+            startTimer();
+        }
+
+        function initGrid() {
+            grid = Array.from({ length: gridSize }, () => Array(gridSize).fill(''));
+            placedWordsCoordinates = [];
+            
+            // Colocar palabras
+            words.forEach(word => {
+                let placed = false;
+                let attempts = 0;
+                while (!placed && attempts < 200) {
+                    const dir = directions[Math.floor(Math.random() * directions.length)];
+                    const row = Math.floor(Math.random() * gridSize);
+                    const col = Math.floor(Math.random() * gridSize);
+                    
+                    if (canPlaceWord(word, row, col, dir)) {
+                        placeWord(word, row, col, dir);
+                        placed = true;
+                    }
+                    attempts++;
+                }
+            });
+
+            // Llenar vacíos con letras aleatorias
+            const alphabet = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ";
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    if (grid[r][c] === '') {
+                        grid[r][c] = alphabet[Math.floor(Math.random() * alphabet.length)];
+                    }
+                }
+            }
+        }
+
+        function canPlaceWord(word, row, col, dir) {
+            const [dRow, dCol] = dir;
+            for (let i = 0; i < word.length; i++) {
+                const r = row + i * dRow;
+                const c = col + i * dCol;
+                if (r < 0 || r >= gridSize || c < 0 || c >= gridSize) return false;
+                if (grid[r][c] !== '' && grid[r][c] !== word[i]) return false;
+            }
+            return true;
+        }
+
+        function placeWord(word, row, col, dir) {
+            const [dRow, dCol] = dir;
+            for (let i = 0; i < word.length; i++) {
+                grid[row + i * dRow][col + i * dCol] = word[i];
+            }
+        }
+
+        function renderGrid() {
+            const gridElement = document.getElementById('grid');
+            gridElement.style.gridTemplateColumns = `repeat(${gridSize}, 1fr)`;
+            gridElement.innerHTML = '';
+
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.textContent = grid[r][c];
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+                    
+                    // Eventos de Mouse
+                    cell.addEventListener('mousedown', startSelection);
+                    cell.addEventListener('mouseenter', continueSelection);
+                    
+                    // Eventos Touch (Móviles)
+                    cell.addEventListener('touchstart', startSelection, {passive: false});
+                    
+                    gridElement.appendChild(cell);
+                }
+            }
+            
+            // Eventos globales para soltar
+            document.addEventListener('mouseup', endSelection);
+            document.getElementById('grid').addEventListener('touchmove', handleTouchMove, {passive: false});
+            document.addEventListener('touchend', endSelection);
+        }
+
+        function renderWordList() {
+            const listElement = document.getElementById('words');
+            listElement.innerHTML = '';
+            words.forEach(word => {
+                const li = document.createElement('li');
+                li.id = `word-${word}`;
+                li.textContent = word;
+                listElement.appendChild(li);
+            });
+        }
+
+        function startTimer() {
+            timer = setInterval(() => {
+                timeLeft--;
+                updateTimerDisplay();
+                if (timeLeft <= 0) {
+                    endGame(false);
+                }
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            const m = Math.floor(timeLeft / 60).toString().padStart(2, '0');
+            const s = (timeLeft % 60).toString().padStart(2, '0');
+            document.getElementById('timer-container').textContent = `${m}:${s}`;
+        }
+
+        // --- Lógica de Interacción ---
+        
+        function getCellFromEvent(e) {
+            if (e.touches && e.touches.length > 0) {
+                const touch = e.touches[0];
+                const element = document.elementFromPoint(touch.clientX, touch.clientY);
+                return element && element.classList.contains('cell') ? element : null;
+            }
+            return e.target.classList.contains('cell') ? e.target : null;
+        }
+
+        function startSelection(e) {
+            if (e.cancelable) e.preventDefault();
+            const cell = getCellFromEvent(e);
+            if (!cell) return;
+            
+            isSelecting = true;
+            startCell = cell;
+            clearSelection();
+            selectCell(cell);
+        }
+
+        function continueSelection(e) {
+            if (!isSelecting) return;
+            const cell = getCellFromEvent(e);
+            if (!cell) return;
+            calculateLine(startCell, cell);
+        }
+
+        function handleTouchMove(e) {
+            if (!isSelecting) return;
+            e.preventDefault();
+            const cell = getCellFromEvent(e);
+            if (cell) {
+                calculateLine(startCell, cell);
+            }
+        }
+
+        function endSelection() {
+            if (!isSelecting) return;
+            isSelecting = false;
+            checkWord();
+        }
+
+        function selectCell(cell) {
+            if (!selectedCells.includes(cell)) {
+                selectedCells.push(cell);
+                cell.classList.add('selected');
+            }
+        }
+
+        function clearSelection() {
+            selectedCells.forEach(cell => cell.classList.remove('selected'));
+            selectedCells = [];
+        }
+
+        function calculateLine(start, end) {
+            clearSelection();
+            const r1 = parseInt(start.dataset.row);
+            const c1 = parseInt(start.dataset.col);
+            const r2 = parseInt(end.dataset.row);
+            const c2 = parseInt(end.dataset.col);
+
+            const dr = r2 - r1;
+            const dc = c2 - c1;
+            
+            // Validar que sea una línea recta o diagonal perfecta
+            if (dr === 0 || dc === 0 || Math.abs(dr) === Math.abs(dc)) {
+                const steps = Math.max(Math.abs(dr), Math.abs(dc));
+                const stepR = dr === 0 ? 0 : dr / Math.abs(dr);
+                const stepC = dc === 0 ? 0 : dc / Math.abs(dc);
+
+                for (let i = 0; i <= steps; i++) {
+                    const r = r1 + i * stepR;
+                    const c = c1 + i * stepC;
+                    const cell = document.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
+                    if (cell) selectCell(cell);
+                }
+            } else {
+                selectCell(start); // Si no es línea válida, solo mantener el inicio
+            }
+        }
+
+        function checkWord() {
+            const selectedWord = selectedCells.map(c => c.textContent).join('');
+            const selectedWordReversed = selectedWord.split('').reverse().join('');
+            
+            let foundWord = null;
+            if (words.includes(selectedWord) && !document.getElementById(`word-${selectedWord}`).classList.contains('found')) {
+                foundWord = selectedWord;
+            } else if (words.includes(selectedWordReversed) && !document.getElementById(`word-${selectedWordReversed}`).classList.contains('found')) {
+                foundWord = selectedWordReversed;
+            }
+
+            if (foundWord) {
+                // Marcar en la lista
+                const li = document.getElementById(`word-${foundWord}`);
+                li.classList.add('found');
+                
+                // Marcar en la cuadrícula
+                selectedCells.forEach(cell => {
+                    cell.classList.remove('selected');
+                    cell.classList.add('found');
+                });
+                
+                wordsFound++;
+                if (wordsFound === words.length) {
+                    setTimeout(() => endGame(true), 300);
+                }
+            } else {
+                clearSelection();
+            }
+        }
+
+        function endGame(win) {
+            clearInterval(timer);
+            const overlay = document.getElementById('overlay');
+            const msg = document.getElementById('end-message');
+            msg.textContent = win ? "¡Felicidades, ganaste!" : "¡Tiempo agotado!";
+            overlay.classList.add('active');
+        }
+
+        // Iniciar el juego al cargar la página
+        window.onload = startGame;
+    </script>
+</body>
+</html>
